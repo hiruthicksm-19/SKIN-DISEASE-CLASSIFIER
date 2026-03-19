@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Skin Disease Classifier</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background-color: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 30px;
+        }
+        .upload-area {
+            border: 2px dashed #ccc;
+            border-radius: 10px;
+            padding: 40px;
+            text-align: center;
+            margin-bottom: 20px;
+            transition: border-color 0.3s;
+        }
+        .upload-area:hover {
+            border-color: #007bff;
+        }
+        .upload-area.dragover {
+            border-color: #007bff;
+            background-color: #f8f9fa;
+        }
+        #fileInput {
+            display: none;
+        }
+        .upload-btn {
+            background-color: #007bff;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        .upload-btn:hover {
+            background-color: #0056b3;
+        }
+        .predict-btn {
+            background-color: #28a745;
+            color: white;
+            padding: 12px 30px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            width: 100%;
+            margin-top: 20px;
+        }
+        .predict-btn:hover {
+            background-color: #218838;
+        }
+        .predict-btn:disabled {
+            background-color: #6c757d;
+            cursor: not-allowed;
+        }
+        .preview {
+            text-align: center;
+            margin: 20px 0;
+        }
+        .preview img {
+            max-width: 300px;
+            max-height: 300px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .results {
+            margin-top: 30px;
+            padding: 20px;
+            background-color: #f8f9fa;
+            border-radius: 10px;
+            display: none;
+        }
+        .prediction {
+            font-size: 18px;
+            font-weight: bold;
+            color: #007bff;
+            margin-bottom: 15px;
+        }
+        .confidence {
+            font-size: 16px;
+            color: #28a745;
+            margin-bottom: 20px;
+        }
+        .probabilities {
+            margin-top: 15px;
+        }
+        .prob-item {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            padding: 5px;
+            background-color: white;
+            border-radius: 5px;
+        }
+        .loading {
+            text-align: center;
+            color: #007bff;
+            font-style: italic;
+        }
+        .error {
+            color: #dc3545;
+            background-color: #f8d7da;
+            padding: 10px;
+            border-radius: 5px;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔬 Skin Disease Classifier</h1>
+        <p style="text-align: center; color: #666; margin-bottom: 30px;">
+            Upload an image of a skin lesion to get an AI-powered diagnosis
+        </p>
+        
+        <div class="upload-area" id="uploadArea">
+            <p>📁 Drag and drop an image here or</p>
+            <button class="upload-btn" onclick="document.getElementById('fileInput').click()">
+                Choose File
+            </button>
+            <input type="file" id="fileInput" accept="image/*">
+            <p style="margin-top: 15px; color: #666; font-size: 14px;">
+                Supported formats: PNG, JPG, JPEG, GIF, BMP (Max 16MB)
+            </p>
+        </div>
+        
+        <div class="preview" id="preview"></div>
+        
+        <button class="predict-btn" id="predictBtn" onclick="predictImage()" disabled>
+            🔍 Analyze Image
+        </button>
+        
+        <div class="results" id="results"></div>
+    </div>
+
+    <script>
+        let selectedFile = null;
+        
+        const uploadArea = document.getElementById('uploadArea');
+        const fileInput = document.getElementById('fileInput');
+        const preview = document.getElementById('preview');
+        const predictBtn = document.getElementById('predictBtn');
+        const results = document.getElementById('results');
+        
+        // Drag and drop functionality
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.classList.add('dragover');
+        });
+        
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.classList.remove('dragover');
+        });
+        
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('dragover');
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                handleFile(files[0]);
+            }
+        });
+        
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleFile(e.target.files[0]);
+            }
+        });
+        
+        function handleFile(file) {
+            if (!file.type.startsWith('image/')) {
+                alert('Please select an image file');
+                return;
+            }
+            
+            selectedFile = file;
+            
+            // Show preview
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                preview.innerHTML = `<img src="${e.target.result}" alt="Preview">`;
+                predictBtn.disabled = false;
+            };
+            reader.readAsDataURL(file);
+            
+            // Hide previous results
+            results.style.display = 'none';
+        }
+        
+        async function predictImage() {
+            if (!selectedFile) return;
+            
+            predictBtn.disabled = true;
+            predictBtn.textContent = '🔄 Analyzing...';
+            results.innerHTML = '<div class="loading">Analyzing image, please wait...</div>';
+            results.style.display = 'block';
+            
+            const formData = new FormData();
+            formData.append('file', selectedFile);
+            
+            try {
+                const response = await fetch('/predict', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    displayResults(data);
+                } else {
+                    displayError(data.error || 'An error occurred');
+                }
+            } catch (error) {
+                displayError('Network error: ' + error.message);
+            }
+            
+            predictBtn.disabled = false;
+            predictBtn.textContent = '🔍 Analyze Image';
+        }
+        
+        function displayResults(data) {
+            const confidencePercent = (data.confidence * 100).toFixed(1);
+            
+            let probabilitiesHtml = '';
+            const sortedProbs = Object.entries(data.all_probabilities)
+                .sort(([,a], [,b]) => b - a);
+            
+            sortedProbs.forEach(([className, prob]) => {
+                const percent = (prob * 100).toFixed(1);
+                probabilitiesHtml += `
+                    <div class="prob-item">
+                        <span>${className}</span>
+                        <span>${percent}%</span>
+                    </div>
+                `;
+            });
+            
+            results.innerHTML = `
+                <h3>📊 Analysis Results</h3>
+                <div class="prediction">
+                    Predicted Condition: ${data.predicted_class}
+                </div>
+                <div class="confidence">
+                    Confidence: ${confidencePercent}%
+                </div>
+                <div class="probabilities">
+                    <h4>All Probabilities:</h4>
+                    ${probabilitiesHtml}
+                </div>
+                <p style="margin-top: 20px; color: #666; font-size: 14px;">
+                    ⚠️ This is an AI prediction for educational purposes only. 
+                    Always consult a healthcare professional for medical advice.
+                </p>
+            `;
+        }
+        
+        function displayError(message) {
+            results.innerHTML = `<div class="error">Error: ${message}</div>`;
+        }
+    </script>
+</body>
+</html>
